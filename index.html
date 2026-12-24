@@ -35,6 +35,148 @@
 <meta name="robots" content="noindex, nofollow" />
 </head>
 <body style="overflow:hidden;">
+  <script>
+  (() => {
+    "use strict";
+    const STORAGE_KEY = "red-ball-4-highest-finished-level";
+    const readFinished = () => {
+      const value = Number.parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10);
+      return Number.isFinite(value) ? Math.max(0, value) : 0;
+    };
+    const isLevelUnlocked = (level) => level <= readFinished() + 1;
+
+    window.RedBall4Progress = {
+      getHighestFinishedLevel: readFinished,
+      getUnlockedLevel: () => readFinished() + 1,
+      completeLevel(level) {
+        const number = Number(level);
+        if (!Number.isInteger(number) || number < 1) return;
+        localStorage.setItem(STORAGE_KEY, String(Math.max(readFinished(), number)));
+        window.dispatchEvent(new CustomEvent("red-ball-level-completed", { detail: { level: number } }));
+      },
+      reset() {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    };
+
+    let levelMenuPage = 0;
+    let selectedLevel = null;
+    let blockedLevel = null;
+    let blockTimer = null;
+
+    const showBlockedMessage = (level) => {
+      blockedLevel = level;
+      if (blockTimer) clearTimeout(blockTimer);
+      blockTimer = setTimeout(() => {
+        blockedLevel = null;
+      }, 1800);
+    };
+
+    const levelAtPoint = (canvas, clientX, clientY) => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+
+      const x = (clientX - rect.left) / rect.width;
+      const y = (clientY - rect.top) / rect.height;
+      const xs = [0.188, 0.348, 0.507, 0.651, 0.83];
+      const ys = [0.292, 0.515, 0.745];
+      const columnTolerance = 0.055;
+      const rowTolerance = 0.055;
+
+      let column = -1;
+      let row = -1;
+      xs.forEach((center, index) => {
+        if (Math.abs(x - center) <= columnTolerance) column = index;
+      });
+      ys.forEach((center, index) => {
+        if (Math.abs(y - center) <= rowTolerance) row = index;
+      });
+
+      if (column < 0 || row < 0) return null;
+      return levelMenuPage * 15 + row * 5 + column + 1;
+    };
+
+    window.addEventListener("load", () => {
+      const attach = () => {
+        const canvas = document.querySelector("canvas");
+        if (!canvas) {
+          requestAnimationFrame(attach);
+          return;
+        }
+
+        const blockLevelClick = (event) => {
+          const rect = canvas.getBoundingClientRect();
+          const x = (event.clientX - rect.left) / rect.width;
+          const y = (event.clientY - rect.top) / rect.height;
+          if (x > 0.88 && y > 0.42 && y < 0.62) {
+            levelMenuPage = levelMenuPage + 1;
+            selectedLevel = null;
+            return;
+          }
+          if (x < 0.12 && y > 0.78) {
+            levelMenuPage = Math.max(0, levelMenuPage - 1);
+            selectedLevel = null;
+            return;
+          }
+
+          const level = levelAtPoint(canvas, event.clientX, event.clientY);
+          if (!level) return;
+
+          if (!isLevelUnlocked(level)) {
+            event.preventEvent?.();
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            showBlockedMessage(level);
+            return;
+          }
+
+          selectedLevel = level;
+        };
+
+        ["pointerdown", "mousedown", "touchstart"].forEach((name) => {
+          canvas.addEventListener(name, blockLevelClick, true);
+        });
+
+        const overlay = document.createElement("div");
+        overlay.id = "red-ball-level-progress-message";
+        overlay.setAttribute("aria-live", "polite");
+        Object.assign(overlay.style, {
+          position: "fixed",
+          left: "50%",
+          bottom: "5%",
+          zIndex: "2147483647",
+          transform: "translate(-50%, 12px)",
+          padding: "10px 16px",
+          borderRadius: "8px",
+          background: "rgba(20, 20, 20, 0.92)",
+          color: "#fff",
+          font: "bold 18px Arial, sans-serif",
+          opacity: "0",
+          pointerEvents: "none",
+          transition: "opacity 150ms ease, transform 150ms ease"
+        });
+        document.body.appendChild(overlay);
+
+        setInterval(() => {
+          if (blockedLevel == null) {
+            overlay.style.opacity = "0";
+            overlay.style.transform = "translate(-50%, 12px)";
+          } else {
+            overlay.textContent = `Finish level ${blockedLevel - 1} first`;
+            overlay.style.opacity = "1";
+            overlay.style.transform = "translate(-50%, 0)";
+          }
+        }, 100);
+      };
+
+      attach();
+    });
+
+    window.addEventListener("red-ball-level-completed", () => {
+      selectedLevel = null;
+    });
+  })();
+  </script>
   <script src="patch/master-loader.js"></script>
 <!-- will be copied to the resulting body //-->
 <!-- will also be copied to the resulting body //-->
